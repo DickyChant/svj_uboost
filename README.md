@@ -201,8 +201,9 @@ One of the key files in this repo is the `build_datacard.py` this is the magic f
 
 Taking the skims as input (with the consistent preselection applied to all samples), output MT histograms are produced for a specified final selection (either cutbased or bdt=X for a working point X; DDT is applied).
 The final selection also includes the HEM veto for the 2018POST era.
-For signals, systematic variations are evaluated, and a wider mT range is used to facilitate smoothing of the shapes (using local regression;
-the optimization of the smoothing span via generalized cross-validation uses the central histogram, and then that optimized span value is applied to the systematic variations).
+For signals, systematic variations are evaluated, and a wider mT range is used to facilitate smoothing of the shapes (using local regression).
+The smoothing span of the central histogram is optimized (`--optimize`: the smallest generalized cross-validation among the spans past the knee of the roughness leakage);
+each systematic variation is then smoothed as its ratio to the central histogram (`--smooth-ratio`), with the span of each ratio optimized in the same way, and the smoothed ratio is applied to the smoothed central histogram.
 Histograms are then merged across all data-taking years and smoothed in some cases.
 
 The commands to perform all steps (histograms, merging, smoothing) for all categories (data, background, signal) are executed by `build_all.sh`.
@@ -269,6 +270,42 @@ python build_datacard.py systematics_table --qtyrange rinv 0.2 0.8 'hists_202601
 ```
 
 By default, the systematics table should exclude samples with rinv smaller than 0.2 or greater than 0.8.
+
+### Plots of the smoothing
+
+The commands below take the outputs of `build_all.sh` for one model; `MODEL` stands for e.g.
+`SVJ_s-channel_mMed-350_mDark-10_rinv-0p3_alpha-peak_MADPT300_13TeV-madgraphMLM-pythia8_sel-rtcutbased_ddt=0.1_mt`
+`SEL` for its selection (e.g. `rtcutbased_ddt=0.1` or `antiloosertcutbased_ddt=0.1`), and `DATE` for the histogram date.
+
+Smoothed systematic variations compared to the unsmoothed ones (one plot per systematic, in `plots_[today]_MODEL_smooth/`;
+`--systs jes fsr` restricts the list):
+```bash
+python3 build_datacard.py plot_systematics smooth_DATE/MODEL_smooth.json --raw merged_DATE/MODEL.json --yrange 0.5 1.5
+```
+
+The same plots for the previous smoothing of the variations (each variation smoothed separately, with the span of the central histogram),
+for comparison: smooth a copy of the merged file without `--smooth-ratio` (the output directory is derived from the input one, `merged_DATE` -> `smooth_DATE`,
+so the copy keeps the standard output in place), then plot it in the same way:
+```bash
+mkdir -p noratio/merged_DATE && cp merged_DATE/MODEL.json noratio/merged_DATE/
+(cd noratio && python3 ../build_datacard.py smooth_shapes --optimize 1000 --target central --mtmin 180 --mtmax 650 merged_DATE/MODEL.json)
+python3 build_datacard.py plot_systematics noratio/smooth_DATE/MODEL_smooth.json --raw merged_DATE/MODEL.json --yrange 0.5 1.5
+```
+
+Smoothing of the central signal histogram and of the background (signal and control regions), and the span optimization of the central signal histogram:
+```bash
+python3 build_datacard.py plot_smooth merged_DATE/MODEL.json smooth_DATE/MODEL_smooth.json --names merged smoothed
+python3 build_datacard.py plot_smooth merged_DATE/bkg_sel-SEL_mt_wide.json smooth_DATE/bkg_sel-SEL_mt_wide_smooth.json --default bkg --variation bkg --names merged smoothed
+python3 build_datacard.py plot_span_opt_diagnostic smooth_DATE/MODEL_smooth.json
+```
+
+The chosen spans of the central signal histograms versus the mediator mass are plotted in [svj_limits](https://github.com/boostedsvj/svj_limits)
+(`signals.txt`: one model per line, e.g. `350 10 0p3`):
+```bash
+mkdir -p span_plots
+python3 quick_plot.py span_scan --hists-dir smooth_DATE --sel SEL --signals signals.txt -o span_plots
+```
+The impacts of the systematic uncertainties on the signal strength are described in the svj_limits README (Nuisance impacts).
 
 ## Extras
 
